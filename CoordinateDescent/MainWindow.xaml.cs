@@ -64,9 +64,8 @@ public partial class MainWindow : Window
     {
         static double Number(TextBox field, string name)
         {
-            string text = field.Text.Trim().Replace(',', '.').Replace('−', '-');
-            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
-                || !double.IsFinite(value)) throw new ArgumentException($"Введите число в поле «{name}».");
+            if (!Formula.TryNumber(field.Text, out double value))
+                throw new ArgumentException($"Введите число в поле «{name}».");
             return value;
         }
 

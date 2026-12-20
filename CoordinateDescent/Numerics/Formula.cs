@@ -7,10 +7,26 @@ public delegate double Function(double x, double y);
 /// <summary>Разбор выражения один раз перед расчётом. Никакой код из строки не запускается.</summary>
 public static class Formula
 {
+    public static bool TryNumber(string text, out double value)
+    {
+        string number = text.Trim().Replace(',', '.').Replace('−', '-');
+        if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+            || !double.IsFinite(value) || number.Contains('\0')) return false;
+        // Если ненулевая мантисса превратилась в ноль, показатель слишком мал для double.
+        if (value == 0)
+            foreach (char c in number)
+            {
+                if (c is 'e' or 'E') break;
+                if (c is >= '1' and <= '9') return false;
+            }
+        return true;
+    }
+
     public static Function Parse(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("Введите функцию двух переменных.");
         if (text.Length > 240) throw new ArgumentException("Формула ограничена 240 символами.");
+        if (text.Contains('\0')) throw new ArgumentException("В формуле есть недопустимый символ.");
         var parser = new Reader(text.ToLowerInvariant().Replace(',', '.').Replace('−', '-'));
         var function = parser.Expression();
         if (parser.Current != '\0')
@@ -81,13 +97,21 @@ public static class Formula
             }
             Func<double, double> apply = name switch
             {
-                "sin" => Math.Sin, "cos" => Math.Cos, "tan" => Math.Tan,
+                "sin" => Math.Sin, "cos" => Math.Cos, "tan" => Tan,
                 "exp" => Math.Exp, "abs" => Math.Abs, "sqrt" => Math.Sqrt,
                 "ln" => Math.Log, "log" => Math.Log10,
                 _ => throw Error($"Неизвестное имя «{name}»")
             };
             var argument = InBrackets();
             return (x, y) => Check(apply(argument(x, y)));
+        }
+
+        private static double Tan(double angle)
+        {
+            // Math.Tan(Math.PI / 2) из-за округления возвращает большое конечное число.
+            if (Math.Abs(Math.IEEERemainder(angle, Math.PI)) == Math.PI / 2)
+                throw new ArithmeticException("Тангенс не определён в этой точке.");
+            return Math.Tan(angle);
         }
 
         private Function InBrackets()
@@ -115,8 +139,7 @@ public static class Formula
                 if (index < text.Length && text[index] is '+' or '-') index++;
                 ReadDigits();
             }
-            if (!double.TryParse(text[begin..index], NumberStyles.Float, CultureInfo.InvariantCulture,
-                    out double value) || !double.IsFinite(value))
+            if (!TryNumber(text[begin..index], out double value))
                 throw Error("Некорректное число");
 
             return (_, _) => value;
